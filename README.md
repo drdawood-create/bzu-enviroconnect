@@ -9,6 +9,13 @@ Setup takes about 20 minutes.
 
 ---
 
+## Current setup (December 2026)
+
+- Live site: https://drdawood-create.github.io/bzu-enviroconnect/
+- Database: Google Sheet **"BZU EnviroConnect Database"** (tab **Alumni**) in the drdawood@bzu.edu.pk Google Drive
+- Script: **"BZU EnviroConnect Backend"** (Sheet → Extensions → Apps Script), deployed as a web app with access set to *Anyone*
+- Graduates tick every degree they hold (BS, MS/M.Phil., PhD), each with its own session. The Sheet has one column per degree.
+
 ## Part A: Google Sheet (the database)
 
 1. Go to sheets.google.com and create a blank sheet named **"BZU EnviroConnect Database"**. Use the department's or your own Gmail account.

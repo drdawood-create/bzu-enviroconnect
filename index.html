@@ -114,6 +114,12 @@
   .check{display:flex;gap:10px;align-items:flex-start;font-size:15px;font-weight:400;margin:0;cursor:pointer}
   .check input{margin-top:4px;width:17px;height:17px;accent-color:var(--green);flex:none}
   .hint{font-size:13px;color:var(--muted);margin-top:5px}
+  .degs{display:grid;gap:10px}
+  .deg{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:12px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .deg:has(input:checked){border-color:var(--green);background:var(--green-light)}
+  .deg select:disabled{opacity:.5}
+  @media(max-width:640px){.deg{grid-template-columns:1fr}}
+  .person .also{font-size:12.5px;color:var(--navy);margin-top:6px}
   .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
   .consent{background:var(--green-light);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
   .msg{margin-top:16px;padding:14px 16px;border-radius:10px;font-size:15px;display:none}
@@ -273,20 +279,16 @@
       </fieldset>
 
       <fieldset>
-        <legend><span class="n">2</span>Your degree at BZU</legend>
-        <div class="row">
-          <div><label for="programme">Programme <span class="req">*</span></label>
-            <select id="programme" name="programme" required>
-              <option value="">Select programme</option>
-              <option value="BS">BS Environmental Sciences (4-year)</option>
-              <option value="MS/MPhil">MS / M.Phil. Environmental Sciences</option>
-              <option value="PhD">PhD Environmental Sciences</option>
-            </select></div>
-          <div><label for="session">Session <span class="req">*</span></label>
-            <select id="session" name="session" required disabled><option value="">Select programme first</option></select>
-            <div class="hint">If you studied more than one degree here, submit the form once for each.</div></div>
-          <div><label for="roll">Roll number <span class="opt">(optional)</span></label><input type="text" id="roll" name="roll" maxlength="30"></div>
-          <div><label for="supervisor">Research supervisor <span class="opt">(optional)</span></label><input type="text" id="supervisor" name="supervisor" maxlength="80"></div>
+        <legend><span class="n">2</span>Your degree(s) at BZU</legend>
+        <p class="hint" style="margin:-6px 0 14px">Tick <strong>every</strong> degree you studied in the department and choose its session. Many of our graduates did BS and MS/M.Phil. here, and some are now in the PhD programme. Include your PhD even if it is in progress. <span class="req">*</span></p>
+        <div class="degs">
+          <div class="deg"><label class="check"><input type="checkbox" id="d_BS" data-prog="BS"><span><b>BS</b> Environmental Sciences (4-year)</span></label><select id="s_BS" aria-label="BS session" disabled></select></div>
+          <div class="deg"><label class="check"><input type="checkbox" id="d_MS" data-prog="MS/MPhil"><span><b>MS / M.Phil.</b> Environmental Sciences</span></label><select id="s_MS" aria-label="MS/M.Phil. session" disabled></select></div>
+          <div class="deg"><label class="check"><input type="checkbox" id="d_PhD" data-prog="PhD"><span><b>PhD</b> Environmental Sciences <span class="opt">(completed or in progress)</span></span></label><select id="s_PhD" aria-label="PhD year of admission" disabled></select></div>
+        </div>
+        <div class="row" style="margin-top:16px">
+          <div><label for="roll">Roll number(s) <span class="opt">(optional)</span></label><input type="text" id="roll" name="roll" maxlength="60"></div>
+          <div><label for="supervisor">Research supervisor(s) <span class="opt">(optional)</span></label><input type="text" id="supervisor" name="supervisor" maxlength="120"></div>
         </div>
       </fieldset>
 
@@ -2726,7 +2728,7 @@ var qrcode = function() {
 /* ================= CONFIGURATION: edit these ================= */
 const CONFIG = {
   // Paste the Google Apps Script "Web app" URL here after deployment (see README).
-  SCRIPT_URL: "",
+  SCRIPT_URL: "https://script.google.com/macros/s/AKfycbzreytphgfYddTvg-bHxV635s_Dpb_0K9ozQi_KOy-eU2YT-0UVY2-m_0UcINNCcGW6/exec",
   // First year of PhD admissions (BS starts 2010-14, MS/M.Phil. 2015-17, PhD 2025).
   PHD_FIRST_YEAR: 2025,
   // Latest year a session may END (graduating batch).
@@ -2824,16 +2826,21 @@ $("copyLink").addEventListener("click", async () => {
   setTimeout(() => { $("copyLink").textContent = "Copy link"; }, 2000);
 });
 
-// Session dropdown
-$("programme").addEventListener("change", (e) => {
-  const sel = $("session");
-  sel.innerHTML = "";
-  const prog = e.target.value;
-  if (!prog) { sel.disabled = true; sel.add(new Option("Select programme first", "")); return; }
-  sel.disabled = false;
-  sel.add(new Option(prog === "PhD" ? "Select year of admission" : "Select session", ""));
-  sessionsFor(prog).forEach((s) => sel.add(new Option(s, s)));
-});
+// Degree pickers (one person can hold BS, MS/M.Phil. and PhD)
+const DEGS = [["BS","d_BS","s_BS","bs"],["MS/MPhil","d_MS","s_MS","ms"],["PhD","d_PhD","s_PhD","phd"]];
+function resetDegrees() {
+  DEGS.forEach(([prog, cb, sel]) => {
+    const s = $(sel); s.innerHTML = "";
+    s.add(new Option(prog === "PhD" ? "Year of admission" : "Select session", ""));
+    sessionsFor(prog).forEach((x) => s.add(new Option(x, x)));
+    $(cb).checked = false; s.disabled = true;
+  });
+}
+resetDegrees();
+DEGS.forEach(([, cb, sel]) => $(cb).addEventListener("change", (e) => {
+  $(sel).disabled = !e.target.checked;
+  if (e.target.checked) $(sel).focus(); else $(sel).value = "";
+}));
 
 // ---------- Registration ----------
 if (!CONFIG.SCRIPT_URL) $("setupNote").hidden = false;
@@ -2847,19 +2854,25 @@ function showMsg(type, text) {
 $("regForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;
-  const required = ["name", "email", "city", "country", "programme", "session", "sector"];
+  const required = ["name", "email", "city", "country", "sector"];
   for (const id of required) {
     if (!f[id].value.trim()) { showMsg("err", "Please fill in all required fields marked *."); f[id].focus(); return; }
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim())) { showMsg("err", "Please enter a valid email address."); f.email.focus(); return; }
   const li = f.linkedin.value.trim();
   if (li && !/^https:\/\//i.test(li)) { showMsg("err", "LinkedIn link should start with https://"); f.linkedin.focus(); return; }
+  const picked = DEGS.filter(([, cb]) => $(cb).checked);
+  if (!picked.length) { showMsg("err", "Please tick at least one degree you studied at the department."); $("d_BS").focus(); return; }
+  for (const [prog, , sel] of picked) {
+    if (!$(sel).value) { showMsg("err", "Please choose the session for " + PROGRAMMES[prog].label + "."); $(sel).focus(); return; }
+  }
   if (!f.consent.checked) { showMsg("err", "Please tick the consent box to register."); return; }
   if (!CONFIG.SCRIPT_URL) { showMsg("err", "Registration is not active yet. Please try again later."); return; }
 
   const data = new URLSearchParams();
-  ["name","gender","email","phone","city","country","programme","session","roll","supervisor","jobtitle","org","sector","linkedin","message","website"]
+  ["name","gender","email","phone","city","country","roll","supervisor","jobtitle","org","sector","linkedin","message","website"]
     .forEach((k) => data.append(k, (f[k].value || "").trim()));
+  DEGS.forEach(([, cb, sel, key]) => data.append(key, $(cb).checked ? $(sel).value : ""));
   data.append("engage", [...f.querySelectorAll('input[name="engage"]:checked')].map((c) => c.value).join("; "));
   data.append("directory", f.directory.checked ? "Yes" : "No");
   data.append("consent", "Yes");
@@ -2871,7 +2884,7 @@ $("regForm").addEventListener("submit", async (e) => {
     const out = await res.json();
     if (!out.ok) throw new Error(out.error || "failed");
     f.reset();
-    $("session").innerHTML = ""; $("session").add(new Option("Select programme first", "")); $("session").disabled = true;
+    resetDegrees();
     showMsg("ok", "Thank you! Your registration has been received. Your entry is now provisional. It will appear in the alumni directory after approval by the department's alumni office.");
   } catch (err) {
     showMsg("err", "Sorry, something went wrong while submitting. Please check your internet connection and try again.");
@@ -2882,6 +2895,7 @@ $("regForm").addEventListener("submit", async (e) => {
 
 // ---------- Directory ----------
 let ALUMNI = [];
+let PEOPLE = [];
 let activeProg = "BS";
 
 function sessionSortKey(s) {
@@ -2942,6 +2956,7 @@ function renderDirectory() {
       if (role) p.appendChild(el("div", "meta", role));
       const place = [a.city, a.country].filter(Boolean).join(", ");
       if (place) p.appendChild(el("div", "meta", place));
+      if (a.others && a.others.length) p.appendChild(el("div", "also", "Also at DES: " + a.others.join(" · ")));
       if (a.sector) p.appendChild(el("span", "tag", a.sector));
       if (a.linkedin && /^https:\/\//i.test(a.linkedin)) {
         const l = el("a", null, "LinkedIn");
@@ -2959,7 +2974,7 @@ function renderStats(stats) {
   $("stTotal").textContent = stats.total != null ? stats.total : ALUMNI.length;
   const sessions = new Set(ALUMNI.map((a) => a.programme + "|" + a.session));
   $("stSessions").textContent = sessions.size;
-  const countries = new Set(ALUMNI.map((a) => (a.country || "").trim().toLowerCase()).filter(Boolean));
+  const countries = new Set(PEOPLE.map((a) => (a.country || "").trim().toLowerCase()).filter(Boolean));
   $("stCountries").textContent = countries.size;
 }
 
@@ -2980,7 +2995,15 @@ async function loadDirectory() {
     const res = await fetch(CONFIG.SCRIPT_URL + "?action=directory");
     const out = await res.json();
     clearTimeout(timer);
-    ALUMNI = (out.alumni || []).filter((a) => a && a.name && PROGRAMMES[a.programme]);
+    PEOPLE = (out.alumni || []).filter((a) => a && a.name);
+    ALUMNI = [];
+    PEOPLE.forEach((a) => {
+      const held = DEGS.filter(([, , , key]) => a[key]).map(([prog, , , key]) => ({ prog, session: String(a[key]) }));
+      held.forEach((h) => ALUMNI.push(Object.assign({}, a, {
+        programme: h.prog, session: h.session,
+        others: held.filter((o) => o !== h).map((o) => PROGRAMMES[o.prog].label + " " + o.session.replace("Admitted ", "(admitted ") + (o.prog === "PhD" ? ")" : ""))
+      })));
+    });
     const firstWithData = Object.keys(PROGRAMMES).find((p) => ALUMNI.some((a) => a.programme === p));
     if (firstWithData) activeProg = firstWithData;
     renderTabs(); renderDirectory(); renderStats(out);

@@ -12,7 +12,7 @@ const AUTO_APPROVE = false;   // keep false: every entry stays PROVISIONAL until
 
 const HEADERS = [
   'Timestamp', 'Full Name', 'Gender', 'Email', 'Phone', 'City', 'Country',
-  'Programme', 'Session', 'Roll No', 'Supervisor',
+  'BS Session', 'MS/M.Phil. Session', 'PhD Admission', 'Roll No', 'Supervisor',
   'Job Title', 'Organisation', 'Sector', 'LinkedIn',
   'Involvement', 'Message', 'Show in Directory', 'Consent', 'Approved'
 ];
@@ -23,8 +23,10 @@ function setup() {
   let sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) sh = ss.insertSheet(SHEET_NAME);
   sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
-    .setFontWeight('bold').setBackground('#1f6f4a').setFontColor('#ffffff');
+    .setFontWeight('bold').setBackground('#2d2a86').setFontColor('#ffffff');
   sh.setFrozenRows(1);
+  sh.getRange('E:E').setNumberFormat('@');   // phone numbers keep their leading 0
+  sh.getRange('H:J').setNumberFormat('@');   // sessions stay as text (e.g. 2010-14)
   const rule = SpreadsheetApp.newDataValidation().requireValueInList(['Yes', 'No', 'Spam'], true).build();
   sh.getRange(2, HEADERS.length, sh.getMaxRows() - 1, 1).setDataValidation(rule);
 
@@ -100,10 +102,13 @@ function json_(obj) {
 function doPost(e) {
   const p = (e && e.parameter) || {};
   if (p.website) return json_({ ok: true });                       // spam bot (honeypot)
-  const required = ['name', 'email', 'city', 'country', 'programme', 'session', 'sector'];
+  const required = ['name', 'email', 'city', 'country', 'sector'];
   for (const k of required) if (!String(p[k] || '').trim()) return json_({ ok: false, error: 'Missing ' + k });
   if (p.consent !== 'Yes') return json_({ ok: false, error: 'Consent required' });
-  if (['BS', 'MS/MPhil', 'PhD'].indexOf(p.programme) < 0) return json_({ ok: false, error: 'Bad programme' });
+  const okSession = (v, re) => !v || re.test(v) || v === 'Other / not listed';
+  if (!p.bs && !p.ms && !p.phd) return json_({ ok: false, error: 'No degree selected' });
+  if (!okSession(p.bs, /^\d{4}-\d{2}$/) || !okSession(p.ms, /^\d{4}-\d{2}$/) || !okSession(p.phd, /^Admitted \d{4}$/))
+    return json_({ ok: false, error: 'Bad session' });
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -113,7 +118,7 @@ function doPost(e) {
       new Date(),
       clean_(p.name, 100), clean_(p.gender, 30), clean_(p.email, 120), clean_(p.phone, 25),
       clean_(p.city, 60), clean_(p.country, 60),
-      clean_(p.programme, 20), clean_(p.session, 30), clean_(p.roll, 30), clean_(p.supervisor, 80),
+      clean_(p.bs, 30), clean_(p.ms, 30), clean_(p.phd, 30), clean_(p.roll, 60), clean_(p.supervisor, 120),
       clean_(p.jobtitle, 100), clean_(p.org, 120), clean_(p.sector, 60), clean_(p.linkedin, 200),
       clean_(p.engage, 400), clean_(p.message, 600),
       p.directory === 'Yes' ? 'Yes' : 'No', 'Yes',
@@ -126,7 +131,7 @@ function doPost(e) {
   if (NOTIFY_EMAIL) {
     try {
       MailApp.sendEmail(NOTIFY_EMAIL, 'BZU EnviroConnect – new registration: ' + clean_(p.name, 100),
-        clean_(p.name, 100) + '\n' + p.programme + ' ' + p.session + '\n' +
+        clean_(p.name, 100) + '\n' + [p.bs && 'BS ' + p.bs, p.ms && 'MS/M.Phil. ' + p.ms, p.phd && 'PhD ' + p.phd].filter(String).join(' | ') + '\n' +
         [p.jobtitle, p.org].filter(String).join(', ') + '\n' + p.city + ', ' + p.country +
         '\nInvolvement: ' + (p.engage || '-') + '\n\nStatus: PROVISIONAL. Open the sheet and use Alumni Admin > Approve selected rows to make it public.');
     } catch (err) {}
@@ -148,8 +153,9 @@ function doGet(e) {
     if (r[col('Approved')] !== 'Yes' || r[col('Show in Directory')] !== 'Yes') return;
     alumni.push({
       name: String(r[col('Full Name')]),
-      programme: String(r[col('Programme')]),
-      session: String(r[col('Session')]),
+      bs: String(r[col('BS Session')] || ''),
+      ms: String(r[col('MS/M.Phil. Session')] || ''),
+      phd: String(r[col('PhD Admission')] || ''),
       jobtitle: String(r[col('Job Title')]),
       org: String(r[col('Organisation')]),
       sector: String(r[col('Sector')]),
